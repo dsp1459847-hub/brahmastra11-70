@@ -4,10 +4,10 @@ import numpy as np
 from datetime import timedelta
 from collections import Counter
 
-st.set_page_config(page_title="MAYA AI - Histry Match Engine", layout="wide")
+st.set_page_config(page_title="MAYA AI - Ultimate Master Engine", layout="wide")
 
-st.title("MAYA AI 🏆: All-Shift Master & Histry Match Engine")
-st.markdown("Yeh system **Agale Din** ki prediction ke sath-sath **Selected Date** ka result bhi match karke dikhata hai.")
+st.title("MAYA AI 🏆: Professional Investment & Relation Engine")
+st.markdown("Yeh system **9 Timeframes**, **Histry Match**, aur **Investment Status (1x/9x)** sab kuch ek saath dikhata hai.")
 
 # --- 1. Sidebar ---
 st.sidebar.header("📁 Data Settings")
@@ -27,12 +27,10 @@ if uploaded_file is not None:
         for col in shift_order:
             if col in df.columns: df[col] = pd.to_numeric(df[col], errors='coerce')
 
-        # Data up to selected date for prediction
         filtered_df = df[df['DATE'].dt.date <= selected_end_date].copy()
         if len(filtered_df) == 0: st.stop()
         
         target_date_next = filtered_df['DATE'].iloc[-1] + timedelta(days=1)
-        
         st.info(f"📅 **Selected Date:** {selected_end_date.strftime('%d %B %Y')} | 🎯 **Next Prediction:** {target_date_next.strftime('%d %B %Y')}")
 
         # --- 2. CORE LOGIC ---
@@ -76,12 +74,10 @@ if uploaded_file is not None:
                 bg = "#2e2e2e"
                 border = "1px solid #444"
                 if n == highlight_num:
-                    bg = "#28a745" # Hara (Green) for hit
-                    border = "2px solid white"
+                    bg = "#28a745"; border = "2px solid white"
                 elif n in jackpots:
-                    bg = "#FF4B4B" # Lal (Red) for jackpot
-                
-                html += f"<div style='background:{bg}; padding:5px; border-radius:5px; text-align:center; min-width:35px; border:{border};'>" \
+                    bg = "#FF4B4B"
+                html += f"<div style='background:{bg}; padding:5px; border-radius:5px; text-align:center; min-width:38px; border:{border};'>" \
                         f"<span style='font-size:16px; font-weight:bold; color:white;'>{n:02d}</span><br>" \
                         f"<span style='font-size:9px; color:#aaa;'>{v}v</span></div>"
             html += "</div>"
@@ -94,15 +90,13 @@ if uploaded_file is not None:
             if shift_name not in df.columns: continue
             
             st.markdown(f"---")
-            st.subheader(f"🎯 Shift: {shift_name}")
+            st.subheader(f"🧩 Shift: {shift_name}")
             
-            # A. Histry Match (Actual result for selected_end_date)
+            # A. Histry Match Logic
             actual_row = df[df['DATE'].dt.date == selected_end_date]
-            actual_val = None
-            if not actual_row.empty:
-                actual_val = actual_row.iloc[0][shift_name]
+            actual_val = int(actual_row.iloc[0][shift_name]) if not actual_row.empty and pd.notna(actual_row.iloc[0][shift_name]) else None
             
-            # Calculate what predictions would have been for selected_end_date
+            # Predict for today (to match result)
             past_for_match = df[df['DATE'].dt.date < selected_end_date][shift_name].dropna().astype(int).tolist()
             match_preds = []
             if len(past_for_match) >= 15:
@@ -112,25 +106,13 @@ if uploaded_file is not None:
                     tsp, _, _ = get_sub_parts(past_for_match[-tf:], max_limit)
                     match_preds.extend(tsp[bp[0]] + tsp[bp[1]] + tsp[bp[2]])
             
-            is_hit = False
-            if pd.notna(actual_val) and int(actual_val) in match_preds:
-                is_hit = True
+            is_hit = (actual_val in match_preds) if actual_val is not None else False
 
-            # Display Match Result
-            if pd.notna(actual_val):
-                match_color = "#28a745" if is_hit else "#555"
-                match_text = "HIT! ✅" if is_hit else "MISS ❌"
-                st.markdown(f"<div style='background:{match_color}; padding:10px; border-radius:8px; display:inline-block; margin-bottom:10px;'>"
-                            f"<b style='color:white;'>Selected Date Result: {int(actual_val):02d} ({match_text})</b></div>", unsafe_allow_html=True)
-            else:
-                st.write("Selected date ka result available nahi hai.")
-
-            # B. Next Day Prediction
+            # B. Next Day Prediction Logic
             target_history = filtered_df[shift_name].dropna().astype(int).tolist()
             if len(target_history) < 15: continue
-                
-            all_votes = []
-            jackpot_pool = []
+            
+            all_votes, jackpot_pool = [], []
             for tf in timeframes:
                 if len(target_history) < tf: continue
                 best_parts = get_winner_parts(target_history, tf)
@@ -141,21 +123,51 @@ if uploaded_file is not None:
 
             vote_counts = Counter(all_votes)
             final_35 = [x[0] for x in vote_counts.most_common(35)]
-            p1, p2, p3 = final_35[0:11], final_35[11:23], final_35[23:35]
-            final_jackpots = list(set([n for n in final_35 if n in jackpot_pool]))
+            
+            # C. RELATION / INVESTMENT STATUS LOGIC
+            local_streak = 0
+            for i in range(1, 15):
+                if len(target_history) < i+15: break
+                if target_history[-i] not in final_35: local_streak += 1
+                else: break
+            
+            global_streak = 0
+            prior_shifts = shift_order[:shift_order.index(shift_name)]
+            latest_row = filtered_df.iloc[-1]
+            for ps in reversed(prior_shifts):
+                if ps in filtered_df.columns and pd.notna(latest_row[ps]):
+                    ps_val = int(latest_row[ps])
+                    ps_hist = filtered_df[ps].dropna().astype(int).tolist()[:-1]
+                    if len(ps_hist) > 30:
+                        ps_best = get_winner_parts(ps_hist, 15); ps_sp, _, _ = get_sub_parts(ps_hist[-15:], max_limit)
+                        if ps_val not in (ps_sp[ps_best[0]]+ps_sp[ps_best[1]]+ps_sp[ps_best[2]]): global_streak += 1
+                        else: break
 
-            st.write(f"**Kal ({target_date_next.strftime('%d %b')}) ke liye Predictions:**")
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                st.markdown("**🥇 PART 1**")
-                st.markdown(render_ank(p1, final_jackpots, vote_counts), unsafe_allow_html=True)
-            with c2:
-                st.markdown("**🥈 PART 2**")
-                st.markdown(render_ank(p2, final_jackpots, vote_counts), unsafe_allow_html=True)
-            with c3:
-                st.markdown("**🥉 PART 3**")
-                st.markdown(render_ank(p3, final_jackpots, vote_counts), unsafe_allow_html=True)
+            rel_score = local_streak + global_streak
+            status = "Normal (Invest: 1x)"; color = "#1E90FF"
+            if rel_score >= 3: status = "🔥 HIGHLY CONFIRMED (Invest: 9x)"; color = "#00FF7F"
+            elif rel_score == 2: status = "⚡ STRONG (Invest: 2x)"; color = "#FFA500"
+
+            # D. UI DISPLAY
+            c_res, c_stat = st.columns([1, 2])
+            with c_res:
+                if actual_val is not None:
+                    m_color = "#28a745" if is_hit else "#555"
+                    st.markdown(f"<div style='background:{m_color}; padding:10px; border-radius:8px; text-align:center; color:white;'>"
+                                f"Result: <b>{actual_val:02d}</b><br>{'HIT! ✅' if is_hit else 'MISS ❌'}</div>", unsafe_allow_html=True)
+            with c_stat:
+                st.markdown(f"<div style='border:2px solid {color}; padding:8px; border-radius:8px; background:{color}15;'>"
+                            f"<b style='color:{color}; font-size:18px;'>{status}</b><br>"
+                            f"<small>Local Streak: {local_streak} | Global Streak: {global_streak}</small></div>", unsafe_allow_html=True)
+
+            p1, p2, p3 = final_35[0:11], final_35[11:23], final_35[23:35]
+            f_jackpots = list(set([n for n in final_35 if n in jackpot_pool]))
+
+            st.write(f"**Next Day ({target_date_next.strftime('%d %b')}) Predictions:**")
+            col1, col2, col3 = st.columns(3)
+            with col1: st.markdown("**🥇 PART 1**"); st.markdown(render_ank(p1, f_jackpots, vote_counts), unsafe_allow_html=True)
+            with col2: st.markdown("**🥈 PART 2**"); st.markdown(render_ank(p2, f_jackpots, vote_counts), unsafe_allow_html=True)
+            with col3: st.markdown("**🥉 PART 3**"); st.markdown(render_ank(p3, f_jackpots, vote_counts), unsafe_allow_html=True)
 
     except Exception as e:
         st.error(f"Error: {e}")
-    
