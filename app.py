@@ -4,18 +4,18 @@ import numpy as np
 from datetime import timedelta
 from collections import Counter
 
-st.set_page_config(page_title="MAYA AI - Ultimate Consensus Engine", layout="wide")
+st.set_page_config(page_title="MAYA AI - Histry Match Engine", layout="wide")
 
-st.title("MAYA AI 🏆: Ultimate Consensus & Relation Engine")
-st.markdown("Yeh system **9 Timeframes** ki voting aur **Cross-Shift Relation** dono ko milakar exact numbers nikalta hai. Ab har din, har shift ki prediction numbers ke saath dikhegi.")
+st.title("MAYA AI 🏆: All-Shift Master & Histry Match Engine")
+st.markdown("Yeh system **Agale Din** ki prediction ke sath-sath **Selected Date** ka result bhi match karke dikhata hai.")
 
 # --- 1. Sidebar ---
 st.sidebar.header("📁 Data Settings")
 uploaded_file = st.sidebar.file_uploader("Upload CSV/Excel", type=['csv', 'xlsx'])
-shift_order = ["DB", "SG", "FD", "GD", "ZA", "GL", "DS"]
-target_shift_name = st.sidebar.selectbox("🎯 Target Shift", shift_order, index=6)
 selected_end_date = st.sidebar.date_input("Calculation Date")
 max_limit = st.sidebar.slider("Elimination Limit", 2, 5, 4)
+
+shift_order = ["DB", "SG", "FD", "GD", "ZA", "GL", "DS"]
 
 if uploaded_file is not None:
     try:
@@ -27,14 +27,15 @@ if uploaded_file is not None:
         for col in shift_order:
             if col in df.columns: df[col] = pd.to_numeric(df[col], errors='coerce')
 
+        # Data up to selected date for prediction
         filtered_df = df[df['DATE'].dt.date <= selected_end_date].copy()
         if len(filtered_df) == 0: st.stop()
         
         target_date_next = filtered_df['DATE'].iloc[-1] + timedelta(days=1)
-        target_idx = shift_order.index(target_shift_name)
-        prior_shifts = shift_order[:target_idx]
+        
+        st.info(f"📅 **Selected Date:** {selected_end_date.strftime('%d %B %Y')} | 🎯 **Next Prediction:** {target_date_next.strftime('%d %B %Y')}")
 
-        # --- 2. CORE FUNCTIONS ---
+        # --- 2. CORE LOGIC ---
         def get_sub_parts(past_list, limit):
             past_list = [int(x) for x in past_list if pd.notna(x)]
             scores = {n: 0 for n in range(100)}
@@ -67,14 +68,69 @@ if uploaded_file is not None:
                     max(['M1','M2','M3'], key=lambda k: hit_history[k]),
                     max(['L1','L2','L3'], key=lambda k: hit_history[k])]
 
-        # --- 3. THE 9-TIMEFRAME VOTING ENGINE ---
-        timeframes = [3, 5, 7, 10, 14, 15, 20, 25, 30]
-        target_history = filtered_df[target_shift_name].dropna().astype(int).tolist()
-        
-        all_votes = []
-        jackpot_pool = []
+        def render_ank(nums, jackpots, votes, highlight_num=None):
+            nums.sort()
+            html = "<div style='display: flex; flex-wrap: wrap; gap: 5px;'>"
+            for n in nums:
+                v = votes.get(n, 0)
+                bg = "#2e2e2e"
+                border = "1px solid #444"
+                if n == highlight_num:
+                    bg = "#28a745" # Hara (Green) for hit
+                    border = "2px solid white"
+                elif n in jackpots:
+                    bg = "#FF4B4B" # Lal (Red) for jackpot
+                
+                html += f"<div style='background:{bg}; padding:5px; border-radius:5px; text-align:center; min-width:35px; border:{border};'>" \
+                        f"<span style='font-size:16px; font-weight:bold; color:white;'>{n:02d}</span><br>" \
+                        f"<span style='font-size:9px; color:#aaa;'>{v}v</span></div>"
+            html += "</div>"
+            return html
 
-        with st.spinner("⏳ 9 Timeframes aur Relation Analysis chal raha hai..."):
+        # --- 3. ALL SHIFT PROCESSING ---
+        timeframes = [3, 5, 7, 10, 14, 15, 20, 25, 30]
+        
+        for shift_name in shift_order:
+            if shift_name not in df.columns: continue
+            
+            st.markdown(f"---")
+            st.subheader(f"🎯 Shift: {shift_name}")
+            
+            # A. Histry Match (Actual result for selected_end_date)
+            actual_row = df[df['DATE'].dt.date == selected_end_date]
+            actual_val = None
+            if not actual_row.empty:
+                actual_val = actual_row.iloc[0][shift_name]
+            
+            # Calculate what predictions would have been for selected_end_date
+            past_for_match = df[df['DATE'].dt.date < selected_end_date][shift_name].dropna().astype(int).tolist()
+            match_preds = []
+            if len(past_for_match) >= 15:
+                for tf in timeframes:
+                    if len(past_for_match) < tf: continue
+                    bp = get_winner_parts(past_for_match, tf)
+                    tsp, _, _ = get_sub_parts(past_for_match[-tf:], max_limit)
+                    match_preds.extend(tsp[bp[0]] + tsp[bp[1]] + tsp[bp[2]])
+            
+            is_hit = False
+            if pd.notna(actual_val) and int(actual_val) in match_preds:
+                is_hit = True
+
+            # Display Match Result
+            if pd.notna(actual_val):
+                match_color = "#28a745" if is_hit else "#555"
+                match_text = "HIT! ✅" if is_hit else "MISS ❌"
+                st.markdown(f"<div style='background:{match_color}; padding:10px; border-radius:8px; display:inline-block; margin-bottom:10px;'>"
+                            f"<b style='color:white;'>Selected Date Result: {int(actual_val):02d} ({match_text})</b></div>", unsafe_allow_html=True)
+            else:
+                st.write("Selected date ka result available nahi hai.")
+
+            # B. Next Day Prediction
+            target_history = filtered_df[shift_name].dropna().astype(int).tolist()
+            if len(target_history) < 15: continue
+                
+            all_votes = []
+            jackpot_pool = []
             for tf in timeframes:
                 if len(target_history) < tf: continue
                 best_parts = get_winner_parts(target_history, tf)
@@ -83,79 +139,23 @@ if uploaded_file is not None:
                 all_votes.extend(preds)
                 jackpot_pool.extend([n for n in preds if n in today_el])
 
-        # Voting Tally
-        vote_counts = Counter(all_votes)
-        final_35 = [x[0] for x in vote_counts.most_common(35)]
-        final_35.sort(key=lambda x: vote_counts[x], reverse=True)
-        
-        # --- 4. RELATION & PRESSURE LOGIC ---
-        local_streak = 0
-        for i in range(1, 10):
-            if len(target_history) < i+15: break
-            if target_history[-i] not in final_35: local_streak += 1
-            else: break
-        
-        global_streak = 0
-        if prior_shifts:
-            latest = filtered_df.iloc[-1]
-            for ps in reversed(prior_shifts):
-                if ps in filtered_df.columns and pd.notna(latest[ps]):
-                    ps_val = int(latest[ps])
-                    ps_hist = filtered_df[ps].dropna().astype(int).tolist()[:-1]
-                    if len(ps_hist) > 30:
-                        ps_best = get_winner_parts(ps_hist, 15)
-                        ps_sp, _, _ = get_sub_parts(ps_hist[-15:], max_limit)
-                        if ps_val not in (ps_sp[ps_best[0]]+ps_sp[ps_best[1]]+ps_sp[ps_best[2]]):
-                            global_streak += 1
-                        else: break
+            vote_counts = Counter(all_votes)
+            final_35 = [x[0] for x in vote_counts.most_common(35)]
+            p1, p2, p3 = final_35[0:11], final_35[11:23], final_35[23:35]
+            final_jackpots = list(set([n for n in final_35 if n in jackpot_pool]))
 
-        relation_score = local_streak + global_streak
-        status = "Normal (1x Plan)"
-        color = "#1E90FF"
-        if relation_score >= 3:
-            status = "🔥 HIGHLY CONFIRMED (9x Multiplier Plan)"
-            color = "#00FF7F"
-        elif relation_score == 2:
-            status = "⚡ STRONG RELATION (Double Investment)"
-            color = "#FFA500"
-
-        # --- 5. DISPLAY NUMBERS ---
-        def render_ank(nums, jackpots, votes):
-            nums.sort()
-            html = "<div style='display: flex; flex-wrap: wrap; gap: 10px;'>"
-            for n in nums:
-                v = votes.get(n, 0)
-                bg = "red" if n in jackpots else "#2e2e2e"
-                border = "2px solid white" if n in jackpots else "1px solid #444"
-                html += f"<div style='background:{bg}; border:{border}; padding:10px; border-radius:8px; text-align:center; min-width:50px;'>" \
-                        f"<span style='font-size:20px; font-weight:bold; color:white;'>{n:02d}</span><br>" \
-                        f"<span style='font-size:10px; color:#aaa;'>{v}v</span></div>"
-            html += "</div>"
-            return html
-
-        p1, p2, p3 = final_35[0:11], final_35[11:23], final_35[23:35]
-        final_jackpots = list(set([n for n in final_35 if n in jackpot_pool]))
-
-        st.markdown(f"<div style='border: 2px solid {color}; padding: 15px; border-radius: 10px; background-color: {color}20;'>"
-                    f"<h2 style='color: {color}; margin:0;'>Status: {status}</h2>"
-                    f"<p style='margin:5px 0 0 0;'>Local Streak: {local_streak} | Global Streak: {global_streak}</p></div>", unsafe_allow_html=True)
-
-        st.markdown("---")
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.success("### 🥇 PART 1 (Top Votes)")
-            st.markdown(render_ank(p1, final_jackpots, vote_counts), unsafe_allow_html=True)
-        with col2:
-            st.warning("### 🥈 PART 2 (Mid Votes)")
-            st.markdown(render_ank(p2, final_jackpots, vote_counts), unsafe_allow_html=True)
-        with col3:
-            st.info("### 🥉 PART 3 (Low Votes)")
-            st.markdown(render_ank(p3, final_jackpots, vote_counts), unsafe_allow_html=True)
-
-        if final_jackpots:
-            st.error(f"### 🚨 JACKPOT TRAP NUMBERS ({len(final_jackpots)})")
-            st.markdown(render_ank(final_jackpots, final_jackpots, vote_counts), unsafe_allow_html=True)
+            st.write(f"**Kal ({target_date_next.strftime('%d %b')}) ke liye Predictions:**")
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                st.markdown("**🥇 PART 1**")
+                st.markdown(render_ank(p1, final_jackpots, vote_counts), unsafe_allow_html=True)
+            with c2:
+                st.markdown("**🥈 PART 2**")
+                st.markdown(render_ank(p2, final_jackpots, vote_counts), unsafe_allow_html=True)
+            with c3:
+                st.markdown("**🥉 PART 3**")
+                st.markdown(render_ank(p3, final_jackpots, vote_counts), unsafe_allow_html=True)
 
     except Exception as e:
         st.error(f"Error: {e}")
-            
+    
